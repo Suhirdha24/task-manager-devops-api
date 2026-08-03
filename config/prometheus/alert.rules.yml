@@ -1,0 +1,79 @@
+# ==============================================================================
+# Prometheus Alert Rules
+# Defines alerts for Application Stop, Crashes, Health Failures, CPU > 80%, Memory > 80%, & Restarts
+# ==============================================================================
+
+groups:
+  - name: task_manager_production_alerts
+    rules:
+      # ------------------------------------------------------------------------
+      # 1. Application Stops / Container Crashes Alert
+      # ------------------------------------------------------------------------
+      - alert: ApplicationStoppedOrCrashed
+        expr: up{job="task_backend_api"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL: Node.js API application has stopped or crashed"
+          description: "Target {{ $labels.instance }} has been DOWN for more than 15 seconds. Immediate action required!"
+
+      # ------------------------------------------------------------------------
+      # 2. Health Endpoint Failure Alert (/health returns non-200 or degraded)
+      # ------------------------------------------------------------------------
+      - alert: HealthCheckFailed
+        expr: sum(rate(http_requests_total{route="/health", code!="200"}[1m])) > 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL: Node.js API Health Endpoint check failed"
+          description: "Health probe at /health on instance {{ $labels.instance }} is returning non-200 HTTP status codes."
+
+      # ------------------------------------------------------------------------
+      # 3. High CPU Usage Alert (> 80%)
+      # ------------------------------------------------------------------------
+      - alert: HighCpuUsageExceeded
+        expr: (100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)) > 80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WARNING: Host CPU utilization exceeded 80%"
+          description: "CPU usage on instance {{ $labels.instance }} is currently {{ $value | printf \"%.2f\" }}% (>80 threshold for >2m)."
+
+      # ------------------------------------------------------------------------
+      # 4. High Memory Usage Alert (> 80%)
+      # ------------------------------------------------------------------------
+      - alert: HighMemoryUsageExceeded
+        expr: (((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes) * 100) > 80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WARNING: Host Memory utilization exceeded 80%"
+          description: "RAM usage on instance {{ $labels.instance }} is currently {{ $value | printf \"%.2f\" }}% (>80 threshold for >2m)."
+
+      # ------------------------------------------------------------------------
+      # 5. Container Restart Alert (Process Uptime Resets)
+      # ------------------------------------------------------------------------
+      - alert: ContainerRestarted
+        expr: resets(process_uptime_seconds{job="task_backend_api"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WARNING: Application container restarted"
+          description: "Container process uptime reset detected on {{ $labels.instance }} within the last 5 minutes."
+
+      # ------------------------------------------------------------------------
+      # 6. High 5xx HTTP Error Rate (> 5%)
+      # ------------------------------------------------------------------------
+      - alert: HighHttpErrorRate
+        expr: (sum(rate(http_requests_total{code=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))) * 100 > 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "WARNING: HTTP 5xx error rate above 5%"
+          description: "API server error rate is {{ $value | printf \"%.2f\" }}% over the last 5 minutes."

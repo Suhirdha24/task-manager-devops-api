@@ -1,0 +1,43 @@
+# ==============================================================================
+# Alertmanager Configuration
+# Handles alert routing, grouping, deduplication, and SMTP Email notifications
+# ==============================================================================
+
+global:
+  resolve_timeout: 5m
+
+  # SMTP Email Notification Settings
+  smtp_smarthost: 'smtp.gmail.com:587'
+  smtp_from: 'devops-alerts@yourdomain.com'
+  smtp_auth_username: 'devops-alerts@yourdomain.com'
+  smtp_auth_password: 'your-app-specific-password' # Use Gmail App Password or SMTP Secret
+  smtp_require_tls: true
+
+# Root Routing Tree
+route:
+  group_by: ['alertname', 'cluster', 'service']
+  group_wait: 10s       # Wait 10s to group initial firing alerts together
+  group_interval: 1m    # Wait 1m before sending notifications about new alerts in an existing group
+  repeat_interval: 1h   # Resend email notification if alert remains active after 1 hour
+  receiver: 'email-notifications'
+
+# Alert Receivers & Email Templates
+receivers:
+  - name: 'email-notifications'
+    email_configs:
+      - to: 'oncall-devops@yourdomain.com'
+        send_resolved: true
+        headers:
+          subject: '[{{ .Status | toUpper }}] DevOps Alert: {{ .GroupLabels.alertname }} ({{ .CommonLabels.severity }})'
+        html: |
+          <h2>🚨 DevOps Monitoring Alert Notification</h2>
+          <p><strong>Status:</strong> <span style="color: {{ if eq .Status "firing" }}red{{ else }}green{{ end }};">{{ .Status | toUpper }}</span></p>
+          <hr/>
+          {{ range .Alerts }}
+            <p><strong>Alert:</strong> {{ .Annotations.summary }}</p>
+            <p><strong>Description:</strong> {{ .Annotations.description }}</p>
+            <p><strong>Severity:</strong> {{ .Labels.severity }}</p>
+            <p><strong>Instance:</strong> {{ .Labels.instance }}</p>
+            <p><strong>Started At:</strong> {{ .StartsAt.Format "2006-01-02 15:04:05 UTC" }}</p>
+            <hr/>
+          {{ end }}

@@ -1,0 +1,53 @@
+# ==============================================================================
+# Prometheus Global & Scrape Configuration
+# ==============================================================================
+
+global:
+  scrape_interval: 15s     # Default scrape frequency for targets (every 15 seconds)
+  evaluation_interval: 15s # Frequency at which alert rules are evaluated
+  scrape_timeout: 10s      # Timeout before scrape request is considered failed
+
+# Load alert rules files periodically
+rule_files:
+  - "alert.rules.yml"
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - "alertmanager:9093"
+
+# Scrape Configurations (Metrics Sources)
+scrape_configs:
+  # ----------------------------------------------------------------------------
+  # 1. Prometheus Self-Monitoring
+  # ----------------------------------------------------------------------------
+  - job_name: "prometheus"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # ----------------------------------------------------------------------------
+  # 2. Node.js REST API Metrics (/metrics endpoint exposed via prom-client)
+  # ----------------------------------------------------------------------------
+  - job_name: "task_backend_api"
+    metrics_path: "/metrics"
+    scrape_interval: 10s
+    static_configs:
+      - targets: ["backend:3000"]
+        labels:
+          environment: "production"
+          service: "task-manager-api"
+
+  # ----------------------------------------------------------------------------
+  # 3. Node Exporter (Host CPU, Memory, Disk, Network Metrics)
+  # ----------------------------------------------------------------------------
+  - job_name: "node_exporter"
+    metrics_path: "/metrics"
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["node_exporter:9100"]
+        labels:
+          environment: "production"
+          hostname: "aws-ec2-host"
